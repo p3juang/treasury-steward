@@ -1,0 +1,5 @@
+node_modules/
+dist/
+*.log
+gnokey-secrets/
+.env
