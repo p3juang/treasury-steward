@@ -17,14 +17,31 @@
 // exist (vault deployed, session authorized on-chain, router destination
 // known). See executeLive().
 
-import { readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import {
   drySwap,
   readSnapshot,
 } from "./chain.ts";
 import {
+  AGENT_ADDRESS,
+  AGENT_KEY_NAME,
   BOT_LIMITS,
+  CHAIN_ID,
+  GNOKEY_BIN,
+  GNOKEY_PASSWORD_FILE,
+  GNS_TOKEN,
+  LIVE_GAS_FEE,
+  LIVE_GAS_WANTED,
+  POOL_PATH,
+  ROUTER_ADDRESS,
+  ROUTER_REALM,
   RPC_URL,
+  SWAP_GAS_FEE,
+  SWAP_GAS_WANTED,
+  VAULT_REALM,
+  WUGNOT_REALM,
+  WUGNOT_TOKEN,
 } from "./config.ts";
 import {
   buildLlmContext,
@@ -32,14 +49,13 @@ import {
   position,
 } from "./decision.ts";
 import { askLlm } from "./llm.ts";
-import { validateAction } from "./policy.ts";
+import { validateAction, type ValidatedAction } from "./policy.ts";
 import {
   appendReceipt,
   buildReceipt,
   nextReceiptId,
   writeDashboardData,
 } from "./receipt.ts";
-import { SESSION_KEY_FILE } from "./session.ts";
 
 interface Flags {
   live: boolean;
@@ -157,43 +173,155 @@ async function runCycle(flags: Flags): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------
-// Live execution (gated — refuses until deploy-time facts exist).
+// Live execution (implemented 2026-11-28, first live cycle).
+//
+// Why gnokey instead of the session-key SDK wallet: the deployed vault
+// hardcodes agentAddr = steward-agent, so only a call signed by that key
+// passes requireAgent. The generated session keypair (bot/session-key.json)
+// cannot call vault.Execute, and steward-agent itself cannot be made a
+// session subaccount (the chain rejects it: "session key address collides
+// with existing account"). Live execution therefore signs as steward-agent
+// via the local gnokey keybase. The authorized session (g1rl5k...) stays
+// valid on-chain for future use.
+//
+// A gnot_to_gns rebalance runs in two phases:
+//   A. vault.Execute(amount, agent, reason) — policy-gated treasury
+//      movement; the vault writes the receipt on-chain itself.
+//   B. swap leg as steward-agent: wrap ugnot -> WUGNOT, approve the
+//      router, ExactInSwapRoute. The router rejects native ugnot, so the
+//      wrap step is mandatory; the agent's gas float (funded by the owner)
+//      pays the three swap-leg transactions.
 // ---------------------------------------------------------------------------
 
-async function executeLive(
-  action: { kind: string },
-): Promise<boolean> {
-  const blockers: string[] = [];
-  const snapshot = await readSnapshot();
-  if (!snapshot.vault.deployed) blockers.push("vault realm not deployed");
-  let sessionKey: string | null = null;
-  try {
-    const raw = await readFile(SESSION_KEY_FILE, "utf8");
-    sessionKey = (JSON.parse(raw) as { privateKeyHex?: string }).privateKeyHex ?? null;
-  } catch {
-    blockers.push("no session key file (run: node src/session.ts create --keypair, then authorize on-chain)");
+let cachedPassword: string | null = null;
+function gnokeyPassword(): string {
+  if (cachedPassword === null) {
+    // Mode-600 operator file; piped to gnokey stdin, never logged.
+    cachedPassword = readFileSync(GNOKEY_PASSWORD_FILE, "utf8").trim();
   }
-  if (!sessionKey) blockers.push("session private key unreadable");
-  // The router realm address (destination of vault.Execute for a swap) is
-  // only known after deploy; the swap-via-router call shape is finalized
-  // then. Until that constant exists, live mode stays off.
-  blockers.push("router destination address not configured (deploy-time fact)");
-  if (blockers.length > 0) {
-    console.log("[live] REFUSED — blockers:");
-    for (const b of blockers) console.log(`  - ${b}`);
-    console.log("[live] Nothing was sent; the receipt is recorded as dry-run.");
+  return cachedPassword;
+}
+
+/** Run one gnokey maketx command; returns the tx hash or throws. */
+function runGnokey(args: string[]): string {
+  const out = execFileSync(GNOKEY_BIN, args, {
+    input: gnokeyPassword() + "\n",
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+    timeout: 120_000,
+  });
+  const m = out.match(/TX HASH:\s*(\S+)/);
+  if (!m) throw new Error(`gnokey returned no tx hash:\n${out}`);
+  return m[1];
+}
+
+/** One realm call as steward-agent (regular key tx, agent pays gas). */
+function gnokeyCall(
+  pkgPath: string,
+  func: string,
+  args: string[],
+  send?: string,
+  gas?: { wanted: number; fee: string },
+): string {
+  const g = gas ?? { wanted: LIVE_GAS_WANTED, fee: LIVE_GAS_FEE };
+  return runGnokey([
+    "maketx",
+    "call",
+    "--pkgpath",
+    pkgPath,
+    "--func",
+    func,
+    ...args.flatMap((a) => ["--args", a]),
+    ...(send ? ["--send", send] : []),
+    "--gas-wanted",
+    String(g.wanted),
+    "--gas-fee",
+    g.fee,
+    "--chainid",
+    CHAIN_ID,
+    "--remote",
+    RPC_URL,
+    "--insecure-password-stdin",
+    AGENT_KEY_NAME,
+  ]);
+}
+
+async function executeLive(action: ValidatedAction): Promise<boolean> {
+  const snapshot = await readSnapshot();
+  if (!snapshot.vault.deployed) {
+    console.log("[live] REFUSED — vault realm not deployed.");
     return false;
   }
-  // Unreachable until the blockers above are cleared one by one at deploy
-  // time. Intended shape when live:
-  //   const wallet = await GnoWallet.fromPrivateKey(hex(sessionKey));
-  //   wallet.connect(await GnoJSONRPCProvider.create(RPC_URL));
-  //   await wallet.callMethod(VAULT_REALM, "Execute",
-  //     [String(amountUgnot), ROUTER_ADDRESS, reason], "commit");
-  //   await wallet.callMethod(RECEIPT_REALM, "Record",
-  //     [action, String(amountUgnot), reason], "commit");
-  console.log("[live] executed (this line is unreachable until gating is cleared)");
-  return true;
+  if (action.kind === "hold") {
+    console.log("[live] HOLD — nothing to execute on-chain.");
+    return false;
+  }
+  if (action.kind === "propose") {
+    console.log(
+      "[live] PROPOSE — timelocked proposals need a second step after the delay; not executed in this cycle.",
+    );
+    return false;
+  }
+  if (action.kind !== "swap" || action.direction !== "gnot_to_gns") {
+    console.log(
+      "[live] REFUSED — only gnot_to_gns swaps are implemented in the live path.",
+    );
+    return false;
+  }
+  const amountUgnot = Math.round(action.amountGnot * 1e6);
+  // Router amountOutMin in raw GNS units (6 decimals), 2% below the quote.
+  const amountOutMin = Math.floor(action.quote.amountOut * 1e6 * 0.98);
+  const deadline = Math.floor(Date.now() / 1000) + 300;
+  const reason = action.reason.slice(0, 280);
+  try {
+    // Phase A: policy-gated treasury movement (vault writes the receipt).
+    const execHash = gnokeyCall(VAULT_REALM, "Execute", [
+      String(amountUgnot),
+      AGENT_ADDRESS,
+      reason,
+    ]);
+    console.log(`[live] vault.Execute ${action.amountGnot} GNOT -> agent: ${execHash}`);
+    // Phase B: wrap -> approve -> swap as steward-agent.
+    const wrapHash = gnokeyCall(
+      WUGNOT_REALM,
+      "Deposit",
+      [],
+      `${amountUgnot}ugnot`,
+    );
+    console.log(`[live] wugnot.Deposit ${action.amountGnot} GNOT -> WUGNOT: ${wrapHash}`);
+    const approveHash = gnokeyCall(WUGNOT_REALM, "Approve", [
+      ROUTER_ADDRESS,
+      String(amountUgnot),
+    ]);
+    console.log(`[live] wugnot.Approve router ${action.amountGnot} WUGNOT: ${approveHash}`);
+    const swapHash = gnokeyCall(
+      ROUTER_REALM,
+      "ExactInSwapRoute",
+      [
+        WUGNOT_TOKEN,
+        GNS_TOKEN,
+        String(amountUgnot),
+        POOL_PATH,
+        "100",
+        String(amountOutMin),
+        String(deadline),
+        "",
+      ],
+      undefined,
+      { wanted: SWAP_GAS_WANTED, fee: SWAP_GAS_FEE },
+    );
+    console.log(`[live] router.ExactInSwapRoute ${action.amountGnot} WUGNOT -> GNS: ${swapHash}`);
+    return true;
+  } catch (err) {
+    console.error(
+      "[live] FAILED mid-execution:",
+      err instanceof Error ? err.message : err,
+    );
+    console.error(
+      "[live] Check on-chain state before retrying — earlier phases may already have moved funds.",
+    );
+    return false;
+  }
 }
 
 async function status(): Promise<void> {

@@ -42,6 +42,41 @@ export const MIN_SQRT_LIMIT = "4295128740"; // MIN + 1, for zeroForOne=true
 export const MAX_SQRT_LIMIT =
   "1461446703485210103287273052203988822378723970341"; // MAX - 1
 
+// GnoSwap router realm address (package address, verified from the
+// gnoweb router page https://onyx.testnets.gno.land/r/gnoswap/router).
+// Needed for the WUGNOT Approve call (the router is the spender).
+export const ROUTER_ADDRESS = "g1vc883gshu5z7ytk5cdynhc8c2dh67pdp4cszkp";
+// WUGNOT token realm (no symbol suffix — this is the package path,
+// unlike WUGNOT_TOKEN which is the token key with the .wugnot suffix).
+export const WUGNOT_REALM = "gno.land/r/gnoland/wugnot";
+
+// Live execution signs with the agent key in the local gnokey keybase
+// (see src/index.ts executeLive). The keybase password lives in the
+// operator-owned file below (mode 600); it is piped to gnokey stdin
+// and never logged. The session keypair (bot/session-key.json) CANNOT
+// call vault.Execute: the deployed vault hardcodes agentAddr =
+// steward-agent, and steward-agent itself cannot be a session
+// subaccount (the chain rejects it: "session key address collides
+// with existing account"). The authorized session (g1rl5k...) stays
+// valid on-chain for future use; live execution signs as steward-agent.
+export const AGENT_KEY_NAME = "steward-agent";
+export const GNOKEY_BIN =
+  process.env.GNOKEY_BIN ?? "/home/hatch/workspace/tools/gno/bin/gnokey";
+export const GNOKEY_PASSWORD_FILE = new URL(
+  "../../gnokey-secrets/password.txt",
+  import.meta.url,
+).pathname;
+export const LIVE_GAS_WANTED = 10_000_000;
+export const LIVE_GAS_FEE = "2000000ugnot"; // 0.2 ugnot/unit at 10M wanted
+// (vault.Execute simulates at ~5.7M gas — the first live attempt failed
+// out-of-gas at 5M wanted, before broadcast, so nothing moved.)
+// The GnoSwap router swap simulates at ~126M gas (fixed overhead, not
+// size-dependent: 0.1 GNOT costs 125.2M, 2 GNOT costs 126.3M). Node gas
+// price is 1ugnot/1000gas, so a 150M-wanted swap only needs ~150k ugnot
+// minimum fee; 1M ugnot is a comfortable margin.
+export const SWAP_GAS_WANTED = 150_000_000;
+export const SWAP_GAS_FEE = "1000000ugnot";
+
 // Policy defaults from realms/policy/policy.gno (used while the realm is not
 // yet deployed; once deployed, the bot reads the live values instead).
 export const POLICY_DEFAULTS = {

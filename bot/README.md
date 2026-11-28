@@ -49,12 +49,33 @@ npm run session:revoke          # cetak perintah revoke
 
 Detail lengkap: `SESSIONKEYS.md`.
 
-## Mode live (terkunci)
+## Mode live (diimplementasikan 28 Nov 2026 — siklus live pertama)
 
-`node src/index.ts cycle --live` saat ini **menolak jalan** dan mencetak
-daftar blocker: vault belum ter-deploy, belum ada session key yang
-diotorisasi, dan alamat tujuan router belum dikonfigurasi. Setelah deploy,
-buka blocker satu per satu di `src/index.ts` (`executeLive()`).
+```bash
+cd bot
+node src/index.ts cycle --live   # baca -> putuskan -> eksekusi on-chain -> receipt
+```
+
+Satu siklus live untuk rebalance `gnot_to_gns`: (A) `vault.Execute`
+via gnokey sebagai `steward-agent` (pergerakan treasury yang dijaga
+policy + receipt tercatat on-chain oleh vault), lalu (B) kaki swap
+sebagai `steward-agent`: `wugnot.Deposit` (wrap ugnot → WUGNOT —
+router menolak ugnot native), `wugnot.Approve` ke alamat router,
+`router.ExactInSwapRoute` (route `POOL_PATH`, `amountOutMin` = 98% dari
+quote DrySwap, deadline +300s). HOLD / PROPOSE / arah `gns_to_gnot`
+tidak mengeksekusi apa-apa (receipt lokal tetap ditandai dry-run).
+
+Catatan arsitektur (temuan 28 Nov 2026): eksekusi live menandatangani
+sebagai `steward-agent` lewat gnokey karena vault yang ter-deploy
+meng-hardcode `agentAddr = steward-agent` — hanya panggilan dari key itu
+yang lolos `requireAgent`. Keypair session yang di-generate
+(`bot/session-key.json`, `g1rl5k...`) TIDAK bisa memanggil
+`vault.Execute`, dan `steward-agent` sendiri TIDAK bisa dijadikan
+subaccount session (chain menolak: "session key address collides with
+existing account"). Session `g1rl5k...` tetap terotorisasi on-chain
+(spend limit 10 GNOT/24j, allow-paths ketiga realm) untuk pemakaian
+mendatang. Agen butuh float gas sendiri (didanai owner, 5 GNOT) untuk
+tiga transaksi kaki swap.
 
 ## Dashboard
 
