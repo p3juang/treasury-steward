@@ -1,10 +1,20 @@
 # Treasury Steward — Deploy status (Onyx testnet)
 
-**Status (28 Nov 2026 ~07:45 WIB): REALMS READY, DEPLOY BLOCKED ON FAUCET.**
-`gno test` 26/26 green, `gno fmt` + `gno lint` clean. The deploy path
-(gnokey → local proxy → Onyx RPC) is proven end-to-end: a dry-run
-`maketx addpkg --simulate only` reached the chain and failed only with
-`unknown address error` — the deployer account has never been funded.
+**Status (28 Nov 2026 ~23:20 WIB): ALL 3 REALMS DEPLOYED + VERIFIED LIVE.**
+Owner funded 300 GNOT via faucet (claimed by user, verified on-chain
+`300000000ugnot` before deploy). Deploy ran policy → receipt → vault
+via gnokey → onyx-proxy → Onyx RPC. NOTE: gas-wanted 10M in DEPLOY.md
+was too low — policy needs 26.1M gas; deploys used
+`--gas-wanted 30000000` (policy, receipt) / `40000000` (vault) @ 1 ugnot.
+Gas used: policy 26,107,553 / receipt 12,912,167 / vault 19,881,817
+(total 58,901,537 ugnot). Owner balance after deploy: **195,187,400
+ugnot (195.19 GNOT)** — account sequence 3 (only the 3 deploy txs);
+the extra 45,911,063 ugnot deducted beyond gas used is most likely the
+addpkg storage deposit for the 3 packages (not separately verified).
+All 3 realms verified live via `vm/qeval` (see below); vault qeval
+briefly returned `InvalidPkgPathError` right after its block (node
+sync lag) and then resolved — Owner()/Agent()/Balance()/Render all
+return correct values.
 
 ## Keys (testnet only, no real money)
 
@@ -116,13 +126,27 @@ curl -s -X POST "https://rpc.latest.testnets.gno.land:443/" \
 Also open each realm in the Onyx explorer and record the tx hashes
 below.
 
-## Deployed (fill in after deploy)
+## Deployed (28 Nov 2026 ~23:15–23:20 WIB, chain onyx-1)
 
-| Realm | Tx hash | Explorer link |
-|---|---|---|
-| policy | _pending faucet_ | — |
-| receipt | _pending faucet_ | — |
-| vault | _pending faucet_ | — |
+| Realm | Tx hash (base64, as printed by gnokey) | Height | Gas used |
+|---|---|---|---|
+| policy | `HGSuCHHph4Sa3RHOYgwQoAe0HkX0yjidS+jYW2SJn08=` (hex `1c64ae0871e987849add11ce620c10a007b41e45f4ca389d4be8d85b64899f4f`) | 1479161 | 26,107,553 |
+| receipt | `TCilRxLD7UhXAcnUslmMNE+UdEsMWAGMFwogQaqQi0Y=` (hex `4c28a54712c3ed485701c9d4b2598c344f94744b0c58018c170a2041aa908b46`) | 1479164 | 12,912,167 |
+| vault | `DmmjP2TA5dVcfTaeYJ51poYoWoW7UsP2mMjWwsJdfu0=` (hex `0e69a33f64c0e5d55c7d369e609e75a686285a85bb52c3f698c8d6c2c25d7eed`) | 1479166 | 19,881,817 |
+
+Verify a tx: `curl -s "http://127.0.0.1:26657/tx?hash=0x<hex>"` (proxy
+must be running) — all three return `success:true`.
+
+Live verification via `vm/qeval` (all via proxy 127.0.0.1:26657):
+- policy: `Owner()` → owner address; `SpendCap()` → `10000000 int64`;
+  `IsPaused()` → `false`; `ProposalCount()` → `0`; `Render("")` →
+  "Status: active, cap 10000000 ugnot / 86400s, spent 0, threshold
+  5000000 ugnot delay 3600s, allowlist 0, proposals 0".
+- receipt: `Count()` → `0`; `Render("")` → "Total entries: 0 / No
+  treasury movements recorded yet."
+- vault: `Owner()` → owner address; `Agent()` → agent address
+  `g1shremhu3jvezn7qcwyuymehzfytl070tdwn5gx`; `Balance()` → `0 int64`;
+  `Render("")` → owner/agent/policy/receipt paths, balance 0 ugnot.
 
 ## Test evidence (local, 28 Nov 2026)
 
