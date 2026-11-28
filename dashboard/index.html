@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treasury Steward — Dashboard</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 860px; margin: 0 auto; padding: 24px 16px; line-height: 1.5; }
+  h1 { font-size: 1.5rem; margin-bottom: 0; }
+  .sub { color: #888; margin-top: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 16px 0; }
+  .card { border: 1px solid #8884; border-radius: 10px; padding: 12px 14px; }
+  .card h2 { font-size: 0.95rem; margin: 0 0 6px; text-transform: uppercase; letter-spacing: 0.04em; color: #888; }
+  .big { font-size: 1.6rem; font-weight: 700; }
+  .warn { background: #a80a; border: 1px solid #a80; border-radius: 8px; padding: 10px 12px; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #8883; vertical-align: top; }
+  th { color: #888; font-weight: 600; }
+  .tag { display: inline-block; font-size: 0.75rem; border: 1px solid #8888; border-radius: 20px; padding: 1px 8px; margin-left: 6px; }
+  .mono { font-family: ui-monospace, monospace; font-size: 0.85rem; word-break: break-all; }
+  footer { color: #888; font-size: 0.85rem; margin-top: 24px; }
+</style>
+</head>
+<body>
+<h1>Treasury Steward <span class="tag" id="chainTag">onyx-1</span></h1>
+<p class="sub">Agen otonom pengelola treasury di testnet Onyx (Gno.land) — GNOME Tavern, Bounty 1 + Bounty 7. Data dari pembacaan read-only Onyx; refresh dengan menjalankan bot (<code>npm run cycle</code>).</p>
+
+<div id="stale" class="warn" style="display:none">Data dashboard belum ada atau kedaluwarsa — jalankan <code>cd bot && npm run cycle</code> untuk refresh.</div>
+<div id="blocked" class="warn" style="display:none"></div>
+
+<div class="grid">
+  <div class="card"><h2>Vault</h2><div class="big" id="vaultBalance">—</div><div id="vaultState" class="sub">—</div></div>
+  <div class="card"><h2>Harga pool WUGNOT:GNS</h2><div class="big" id="spotPrice">—</div><div id="poolReserves" class="sub">—</div></div>
+  <div class="card"><h2>Policy — sisa cap 24j</h2><div class="big" id="capLeft">—</div><div id="policyState" class="sub">—</div></div>
+</div>
+
+<div class="card"><h2>Keputusan terakhir</h2><div id="latest">—</div></div>
+
+<h2 style="margin-top:24px">Log keputusan / receipt</h2>
+<table>
+  <thead><tr><th>#</th><th>Waktu</th><th>Aksi</th><th>Jumlah</th><th>Harga</th><th>Alasan</th></tr></thead>
+  <tbody id="receipts"><tr><td colspan="6">Memuat…</td></tr></tbody>
+</table>
+
+<footer>
+  <p>Realm: <span class="mono">gno.land/r/g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt/{policy,receipt,vault}</span> (belum ter-deploy — menunggu klaim faucet). Pool: <span class="mono">gno.land/r/gnoswap/pool</span>. Bot: <code>bot/</code> di repo ini. Terakhir diperbarui: <span id="updatedAt">—</span>.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

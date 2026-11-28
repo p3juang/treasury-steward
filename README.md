@@ -20,7 +20,33 @@ plus Main Track (and Bounty 9 / Bounty 13 as bonuses).
 
 ## Status
 
-Phase 1-2 (toolchain + realms + Onyx deploy) in progress.
-Stop-loss: 8 Dec 2026 — if realms are not live on Onyx with one
-end-to-end agent action by then, submission is cancelled.
-Deadline: 18 Dec 2026 08:00 WIB.
+- **Fase 1–2 SELESAI (28 Nov 2026):** toolchain gno/gnokey v1.8.0, 3 realm
+  ditulis fresh, `gno test` 26/26 PASS. Lihat `DEPLOY.md`.
+- **Fase 3 SELESAI (28 Nov 2026, dry-run):** bot agen TypeScript di `bot/`
+  + dashboard statis di `dashboard/`. Bot membaca state live Onyx
+  (pool WUGNOT:GNS, vault, policy, saldo bank), memutuskan rebalance
+  (aturan deterministik target 50% GNOT + review LLM Groq/Gemini),
+  memvalidasi dengan guardrail keras, dan mencatat receipt ke
+  `bot/receipts.jsonl` + `dashboard/data.json`.
+  - Dry-run end-to-end terverifikasi: siklus real → HOLD (vault belum
+    ter-deploy, treasury kosong); siklus simulasi treasury 100 GNOT →
+    SWAP 2 GNOT → 8,61 GNS @ 4,3052 (slippage 0,32% vs spot).
+  - Session keys: kode + perintah `gnokey maketx session create` siap
+    (`bot/SESSIONKEYS.md`); keypair session baru sudah di-generate
+    (privkey `bot/session-key.json` mode 600, gitignored).
+  - Mode live **terkunci** sampai realm ter-deploy (lihat `bot/src/index.ts`).
+- **TERTAHAN — deploy realm:** saldo owner 0 GNOT; klaim faucet Onyx
+  (300 GNOT) gagal via browser 28 Nov 18:44 WIB, menunggu user.
+  Tanpa dana: tidak ada deploy, tidak ada session on-chain, tidak ada
+  eksekusi live. Stop-loss: 8 Des 2026. Deadline submit: 18 Des 2026 08:00 WIB.
+
+## Menjalankan bot
+
+```bash
+cd bot && npm install && npm run cycle        # dry-run (default, tanpa tx)
+npm run cycle -- --simulate-treasury 100      # demo jalur rebalance
+npm run session:create                        # perintah otorisasi session key
+```
+
+Dashboard: buka `dashboard/index.html` (data dari `dashboard/data.json`,
+ditulis ulang tiap siklus bot).

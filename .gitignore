@@ -3,3 +3,4 @@ dist/
 *.log
 gnokey-secrets/
 .env
+bot/session-key.json

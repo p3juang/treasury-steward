@@ -1,0 +1,15 @@
+{
+  "address": "g1rl5kv93g6sr0pwwvfl7y9a44ghleea0ke8ygyk",
+  "pubkeyBech32": "gpub1pgfj7ard9eg82cjtv4u4xetrwqer2dntxyfzxz3pqdg4j9lc93rududp4d3r4ktggjknz4g4c39m2ncfun733nx5fzdpy63qqtw",
+  "master": "g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt",
+  "agent": "g1shremhu3jvezn7qcwyuymehzfytl070tdwn5gx",
+  "allowPaths": [
+    "vm/exec:gno.land/r/g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt/vault",
+    "vm/exec:gno.land/r/g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt/receipt",
+    "vm/exec:gno.land/r/g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt/policy"
+  ],
+  "spendLimit": "10000000ugnot",
+  "spendPeriodSeconds": 86400,
+  "expiresAt": "7d",
+  "maxActionGnot": 2
+}
