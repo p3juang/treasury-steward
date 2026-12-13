@@ -1,63 +1,82 @@
-# Treasury Steward — GNOME Tavern Hackathon (Gno.land)
+# Treasury Steward — an AI treasury agent that cannot overspend
 
-Autonomous treasury steward on Gno.land testnet (Onyx): a policy-gated
-treasury vault managed by an off-chain AI agent. Every agent action is
-constrained on-chain (spend cap, allowlist, timelock, owner veto /
-kill-switch) and every decision is written to an on-chain receipt log
-with its reasoning, so the agent is auditable.
+DAOs and small teams want an agent that keeps a treasury balanced, but
+nobody should hand an AI a private key with unlimited spending power.
+Treasury Steward solves this on Gno.land: the agent proposes, but three
+on-chain realms decide what is allowed.
 
-Targets: Bounty 1 (Best AI x Gno) + Bounty 7 (Best AI Agent Hack),
-plus Main Track (and Bounty 9 / Bounty 13 as bonuses).
+Built for the Gnome Tavern Hackathon (Gno.land, DoraHacks).
 
-## Layout
+## Live on Onyx testnet
 
-- `realms/vault/` — treasury vault realm (holds GNOT + GRC20, no free withdrawal)
-- `realms/policy/` — policy realm (spend cap, allowlist, timelock, kill-switch)
-- `realms/receipt/` — receipt log realm (decision audit trail + Render dashboard)
-- `bot/` — off-chain TypeScript agent (gno-js-client + Groq/Gemini LLM)
-- `demo/` — video demo + naskah + bahan render
-- `DEPLOY.md` — live realm addresses + tx hashes on Onyx
+Same owner/agent addresses and realm paths are prepared for mainnet
+deployment; no code change is needed to publish the identical realms.
 
-## Status
+- **Vault** — https://onyx.testnets.gno.land/r/g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt/vault
+- **Policy** — https://onyx.testnets.gno.land/r/g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt/policy
+- **Receipts** — https://onyx.testnets.gno.land/r/g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt/receipt
+- **Demo video** — `demo/treasury-steward-demo.mp4` (2:07, 1080p, English
+  narration, every figure checked against the chain)
 
-- **LIVE on Onyx testnet (29 Nov 2026):** all 3 realms deployed —
-  `gno.land/r/g1k4p2jyd566xm45jsvdna0fpsp8xg80kup3rtvt/{policy,receipt,vault}`.
-  Deploy tx hashes in `DEPLOY.md`.
-- **Fase 1–2 SELESAI (28 Nov 2026):** toolchain gno/gnokey v1.8.0, 3 realm
-  ditulis fresh, `gno test` 26/26 PASS.
-- **Fase 3 SELESAI — bot + dashboard (28 Nov 2026):** bot agen TypeScript
-  di `bot/` + dashboard statis di `dashboard/`. Bot membaca state live
-  Onyx (pool WUGNOT:GNS, vault, policy, saldo bank), memutuskan
-  rebalance (aturan deterministik target 50% GNOT + review LLM
-  Groq/Gemini), memvalidasi dengan guardrail keras, dan mencatat
-  receipt ke `bot/receipts.jsonl` + `dashboard/data.json`.
-- **Aksi live pertama — BERHASIL (28 Nov 2026 23:42 WIB):** vault didanai
-  100 GNOT, session key diotorisasi on-chain (spend-limit 10 GNOT/24j,
-  expiry 7 hari), bot mengeksekusi **SWAP 2 GNOT → 8,5975 GNS**
-  (slippage 0,32%) dalam 4 tx: vault.Execute, wrap, approve, router
-  swap. Receipt #1 tercatat on-chain; policy spent 2/10 GNOT. Saldo
-  akhir: vault 98 GNOT, owner 71,14 GNOT, agent 2,67 GNOT + 8,6 GNS.
-  Tx heights: fund 1479418, session 1479434, vault.Execute 1479551,
-  swap 1479584. Detail di `bot/receipts.jsonl` (#11, `dryRun: false`).
-  - Catatan: session keypair TIDAK bisa memanggil `vault.Execute`
-    (vault hardcode alamat agent, dan agent tidak bisa jadi subaccount
-    session — chain menolak); eksekusi live menandatangani langsung
-    sebagai `steward-agent`. Lihat `bot/SESSIONKEYS.md`.
-- **Video demo:** `demo/treasury-steward-demo.mp4` (2:07, 1080p, narasi
-  Inggris) — naskah di `demo/demo-script.md`.
-- **Stop-loss 8 Des 2026: TERPENUHI** (realm live + aksi end-to-end live
-  terbukti). Deadline submit DoraHacks: 18 Des 2026 08:00 WIB.
-  Target: Bounty 1 (Best AI × Gno) + Bounty 7 (Best AI Agent Hack).
+## How it works
 
-## Menjalankan bot
+| Component | Role |
+|---|---|
+| `realms/vault/` | Holds the funds (GNOT + GRC20). No free withdrawal path for the agent; the owner keeps a separate withdrawal right. |
+| `realms/policy/` | Enforces the rules on-chain: hard spend cap (10 GNOT / 24h), destination allowlist, timelock with owner veto for large moves, kill-switch (pause). |
+| `realms/receipt/` | Writes every executed action on-chain together with the agent's written reasoning — a public audit trail, rendered as a dashboard page. |
+| `bot/` | Off-chain TypeScript agent. Reads live pool/vault/policy state, decides with deterministic rules plus an LLM review (Groq/Gemini), validates against hard guardrails, and only then signs — through a session key with its own spend limit and expiry. |
+| `dashboard/` | Static dashboard rendered from the bot's recorded cycles. |
+| `DEPLOY.md` | Realm addresses, deploy transaction hashes, and live-verification evidence. |
+
+Most agent demos ask you to trust the agent. Treasury Steward assumes the
+agent will eventually make a bad call — and makes the bad call impossible
+to execute beyond limits the owner set on-chain.
+
+## Proven live, not a mockup
+
+- **28 Nov 2026** — all three realms deployed and verified live on Onyx
+  (`policy` → `receipt` → `vault`; tx hashes and heights in `DEPLOY.md`).
+- **28 Nov 2026, first live action** — vault funded with 100 GNOT, session
+  key authorized on-chain (10 GNOT/24h limit, 7-day expiry), agent
+  executed a real rebalance: **swap 2 GNOT → 8.5975 GNS** (0.32%
+  slippage). Receipt #1 records the action and its reasoning on-chain;
+  policy spend moved to 2/10 GNOT. Tx heights: fund 1479418, session
+  1479434, vault.Execute 1479551, swap 1479584.
+- **Tests** — 26 realm tests (policy 12, receipt 5, vault 9), including
+  rejection tests: over-cap, non-allowlisted destination, non-agent
+  caller, non-owner admin, timelock not yet elapsed, double-execute,
+  paused policy, duplicate destination. Re-run 13 Dec 2026: all three
+  realms `ok`.
+- **Known limitation, documented honestly** — the session keypair cannot
+  call `vault.Execute` (the vault hardcodes the agent address and the
+  chain rejects the agent as its own session subaccount), so live
+  execution signs directly as `steward-agent`, still bounded by the
+  policy realm. See `bot/SESSIONKEYS.md`.
+
+## Run the bot
 
 ```bash
-cd bot && npm install && npm run cycle        # dry-run (default, tanpa tx)
-npm run cycle -- --simulate-treasury 100      # demo jalur rebalance (dry-run)
-npm run cycle -- --live                       # LIVE: satu siklus nyata di Onyx (kirim tx)
-npm run session:create                        # otorisasi session key on-chain
-npm run session:status                        # cek session on-chain
+cd bot && npm install && npm run cycle        # dry-run (default, no tx)
+npm run cycle -- --simulate-treasury 100      # demo the rebalance path (dry-run)
+npm run cycle -- --live                       # LIVE: one real cycle on Onyx (sends tx)
+npm run session:create                        # authorize a session key on-chain
+npm run session:status                        # check the session on-chain
 ```
 
-Dashboard: buka `dashboard/index.html` (data dari `dashboard/data.json`,
-ditulis ulang tiap siklus bot).
+Dashboard: open `dashboard/index.html` (data from `dashboard/data.json`,
+rewritten every bot cycle).
+
+## Roadmap
+
+- **Mainnet** — publish the identical three realms with the same key that
+  deployed on testnet; add the mainnet link and realm path to the
+  hackathon submission before the deadline.
+- **Month 3** — mainnet vault with real users, monthly releases, richer
+  policy templates (recurring payments, multi-asset bands).
+- **Month 6** — public dashboard, third-party integrations, community
+  treasury pilots.
+
+## License
+
+MIT — see `LICENSE`.
